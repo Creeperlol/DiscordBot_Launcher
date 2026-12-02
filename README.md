@@ -13,9 +13,11 @@ No more opening VS Code and typing `npm start` in a terminal every time.
 ## Usage
 
 1. Double-click **`start.bat`**. Your browser opens <http://localhost:3939>.
-2. Click **+ Add bot** in the top right and fill in:
-   - **Name**: anything you like
+2. Click **Add bot** in the top right, then **Browse** to pick your bot's folder.
+   Folders that look like bots are tagged **Node.js** or **Python**, and the name and start command are filled in for you
+   (`npm start` / `node <main>` for Node, `python bot.py` or your `.venv` Python for Python). You can still edit them:
    - **Project folder**: full path to the bot's folder, e.g. `E:\Bots\my_bot`
+   - **Name**: anything you like
    - **Start command**: the command you normally type in the terminal, e.g. `npm start`, `node index.js`, `python bot.py`
 3. Click **Start**. That's it 🎉
 

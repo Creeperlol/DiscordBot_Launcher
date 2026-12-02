@@ -216,6 +216,84 @@ function stripAnsi(s) {
   return s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
 }
 
+// ---------- Folder browsing (for the folder picker) ----------
+
+const HIDDEN_DIRS = new Set(['node_modules', '__pycache__', '$recycle.bin', 'system volume information', 'venv']);
+
+function projectKind(dir) {
+  const has = (f) => fs.existsSync(path.join(dir, f));
+  if (has('package.json')) return 'node';
+  if (['requirements.txt', 'pyproject.toml', 'bot.py', 'main.py'].some(has)) return 'python';
+  return null;
+}
+
+function listPlaces() {
+  const places = [{ label: 'Near the launcher', path: path.dirname(ROOT), icon: 'star' }];
+  places.push({ label: 'Home', path: require('os').homedir(), icon: 'home' });
+  if (IS_WIN) {
+    for (const l of 'CDEFGHIJKLMNOPQRSTUVWXYZ') {
+      const p = `${l}:\\`;
+      if (fs.existsSync(p)) places.push({ label: `${l}:`, path: p, icon: 'drive' });
+    }
+  } else {
+    places.push({ label: '/', path: '/', icon: 'drive' });
+  }
+  return places;
+}
+
+async function listDir(dir) {
+  const abs = path.resolve(dir);
+  const entries = await fs.promises.readdir(abs, { withFileTypes: true });
+  const dirs = entries
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !HIDDEN_DIRS.has(e.name.toLowerCase()))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }))
+    .slice(0, 500)
+    .map((name) => {
+      const p = path.join(abs, name);
+      let kind = null;
+      try {
+        kind = projectKind(p);
+      } catch {
+        /* unreadable */
+      }
+      return { name, path: p, kind };
+    });
+  const parent = path.dirname(abs);
+  return { path: abs, parent: parent === abs ? null : parent, kind: projectKind(abs), dirs };
+}
+
+// Guess a name and start command for a bot folder
+function detectProject(dir) {
+  const abs = path.resolve(dir);
+  const name = path.basename(abs);
+  const has = (f) => fs.existsSync(path.join(abs, f));
+  if (has('package.json')) {
+    let pkg = {};
+    try {
+      pkg = JSON.parse(fs.readFileSync(path.join(abs, 'package.json'), 'utf8'));
+    } catch {
+      /* ignore */
+    }
+    let command = 'npm start';
+    if (!(pkg.scripts && pkg.scripts.start)) {
+      const main = pkg.main || ['index.js', 'bot.js', 'main.js', 'src/index.js'].find(has);
+      command = main ? `node ${main}` : 'npm start';
+    }
+    return { kind: 'node', name, command };
+  }
+  const files = fs.readdirSync(abs);
+  const py = ['bot.py', 'main.py', 'app.py', 'run.py'].find(has) || files.find((f) => f.endsWith('.py'));
+  if (py) {
+    const venv = ['.venv', 'venv', 'env'].find((v) =>
+      has(IS_WIN ? path.join(v, 'Scripts', 'python.exe') : path.join(v, 'bin', 'python')),
+    );
+    const python = venv ? (IS_WIN ? `${venv}\\Scripts\\python` : `${venv}/bin/python`) : IS_WIN ? 'python' : 'python3';
+    return { kind: 'python', name, command: `${python} ${py}` };
+  }
+  return { kind: null, name, command: null };
+}
+
 function broadcast(event, data) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of sseClients) res.write(payload);
@@ -292,6 +370,20 @@ const server = http.createServer(async (req, res) => {
         sseClients.delete(res);
       });
       return;
+    }
+
+    if (p === '/api/fs' && req.method === 'GET') {
+      const dir = url.searchParams.get('path');
+      const places = listPlaces();
+      if (!dir) return send(res, 200, { places });
+      try {
+        return send(res, 200, { places, ...(await listDir(dir)) });
+      } catch (e) {
+        return send(res, 400, { error: `Can't open folder: ${e.code || e.message}` });
+      }
+    }
+    if (p === '/api/detect' && req.method === 'GET') {
+      return send(res, 200, detectProject(url.searchParams.get('path') || ''));
     }
 
     if (p === '/api/bots' && req.method === 'GET') {
