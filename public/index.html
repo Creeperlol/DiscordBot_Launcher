@@ -140,11 +140,11 @@
 
   .avatar { position: relative; z-index: 1; width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center;
     font: 700 17px var(--font); color: #fff;
-    background: linear-gradient(160deg, hsl(var(--h) 38% 34%), hsl(var(--h) 30% 16%)); }
+    background: linear-gradient(160deg, hsl(var(--h) 38% 34%), hsl(var(--h) 30% 16%));
+    clip-path: polygon(0 0, 100% 0, 100% 84%, 84% 100%, 0 100%); }
   .avatar::before { content: ""; position: absolute; inset: 0; --bd: hsl(var(--h) 60% 62% / .55);
     box-shadow: inset 0 0 0 1px var(--bd);
-    background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bd) calc(50% - 1px), var(--bd) calc(50% + .2px), transparent calc(50% + .2px)) bottom right / 28% 28% no-repeat; }
-  .avatar { clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%); }
+    background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bd) calc(50% - 1px), var(--bd) calc(50% + .2px), transparent calc(50% + .2px)) bottom right / 16% 16% no-repeat; }
   .avatar.lg { width: 72px; height: 72px; font-size: 32px; }
   .avatar .dot { position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; background: var(--gray); }
   .avatar.lg .dot { width: 8px; height: 8px; left: 6px; top: 6px; }
@@ -241,7 +241,8 @@
   .field > label { display: block; font: 10.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); margin-bottom: 7px; }
   .field > label::before { content: "▍"; color: var(--accent); margin-right: 4px; }
   .input-wrap { display: flex; gap: 8px; }
-  .input-wrap .btn { height: 40px; }
+  .input-wrap .btn { height: 40px; flex-shrink: 0; }
+  .input-wrap input { flex: 1; min-width: 0; }
   input[type=text] { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-bottom-color: rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .4); color: var(--text);
     font: 13px var(--mono); outline: none; transition: border-color .2s, background .2s, box-shadow .2s; }
   input[type=text]::placeholder { color: var(--text-3); }
