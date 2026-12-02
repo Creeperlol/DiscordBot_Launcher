@@ -64,7 +64,6 @@ Add `--no-open` to skip opening the browser.
 ## Tips
 
 - **From Discord** reads the bot token from the bot folder's `.env` (or `config.json`) and sends it only to `discord.com` to look up the bot's name and avatar. The token is never saved by the launcher.
-
 - For a Python bot in a virtual environment, use `.venv\Scripts\python bot.py` as the start command.
 - The launcher sets `PYTHONUNBUFFERED=1` so Python `print` output shows up in the logs immediately.
 - Keep each bot's `.env` in its own folder as usual; the launcher runs the command inside that folder.
