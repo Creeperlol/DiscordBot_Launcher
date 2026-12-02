@@ -1,3 +1,5 @@
+<p align="center"><img src="public/mascot.svg" width="220" alt="DiscordBot Launcher mascot"></p>
+
 # DiscordBot Launcher
 
 Manage all your Discord bots from one web page: start, stop and restart them with one click, and watch each bot's logs live.
