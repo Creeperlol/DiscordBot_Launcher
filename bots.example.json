@@ -1,0 +1,18 @@
+[
+  {
+    "id": "my-node-bot",
+    "name": "My Node bot",
+    "cwd": "E:\Bots\my_node_bot",
+    "command": "npm start",
+    "autoStart": false,
+    "autoRestart": true
+  },
+  {
+    "id": "my-python-bot",
+    "name": "My Python bot",
+    "cwd": "E:\Bots\my_python_bot",
+    "command": "python bot.py",
+    "autoStart": false,
+    "autoRestart": true
+  }
+]

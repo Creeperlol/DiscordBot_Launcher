@@ -1,0 +1,4 @@
+# Personal config (contains local paths)
+bots.json
+node_modules/
+*.log
