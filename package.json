@@ -1,7 +1,7 @@
 {
   "name": "discordbot-launcher",
   "version": "1.0.0",
-  "description": "A Discord bots manager, allow you Starting and Shutting Down the bot easily.",
+  "description": "A lightweight local dashboard to start, stop, and monitor all your Discord bots in one place.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
