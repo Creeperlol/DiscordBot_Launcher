@@ -382,6 +382,7 @@
     <button class="btn go" id="startAll"><svg class="i"><use href="#i-play"/></svg><span class="lbl">Start all</span></button>
     <button class="btn danger" id="stopAll"><svg class="i"><use href="#i-stop"/></svg><span class="lbl">Stop all</span></button>
     <button class="btn primary" id="addBtn"><svg class="i"><use href="#i-plus"/></svg><span class="lbl">Add bot</span></button>
+    <button class="icon-btn" id="avatarsBtn" title="Fetch every bot's avatar from Discord"><svg class="i"><use href="#i-image"/></svg></button>
     <button class="icon-btn" id="quitBtn" title="Stop all bots and quit the launcher"><svg class="i"><use href="#i-power"/></svg></button>
   </header>
   <div class="hazard"></div>
@@ -621,7 +622,7 @@ function updateDetail(b) {
   $('.d-name', d).textContent = b.name;
   $('.d-cwd', d).textContent = b.cwd; $('.d-cwd', d).parentElement.title = b.cwd;
   $('.d-cmd', d).textContent = b.command;
-  $('.d-status', d).textContent = (STATUS[b.status] || b.status) + (b.external && b.status === 'running' ? ' · outside launcher' : '');
+  $('.d-status', d).textContent = (STATUS[b.status] || b.status) + (b.external && b.status === 'running' ? ' · external' : '');
   $('.d-status', d).parentElement.title = b.external ? 'Started outside the launcher (e.g. in a terminal). Restart it here to see live logs.' : '';
   const up = uptime(b);
   $('.d-uptime', d).textContent = up || '—'; $('.d-uptime', d).classList.toggle('muted', !up);
@@ -677,7 +678,18 @@ $('#detail').addEventListener('click', (e) => {
 $('#startAll').onclick = () => api('POST', '/api/start-all').catch((e) => toast(e.message, 'bad'));
 $('#stopAll').onclick = () => confirm('Stop all bots?') && api('POST', '/api/stop-all').then(() => toast('All bots stopped')).catch((e) => toast(e.message, 'bad'));
 $('#addBtn').onclick = () => openForm(null);
-$('#quitBtn').onclick = () => confirm('Quit the launcher? All running bots will be stopped.') && api('POST', '/api/shutdown').catch(() => {});
+$('#avatarsBtn').onclick = async () => {
+  const btn = $('#avatarsBtn');
+  if (!bots.size) return toast('Add a bot first', 'bad');
+  btn.disabled = true; btn.classList.add('busy');
+  try {
+    const r = await api('POST', '/api/discord-avatars');
+    if (r.updated.length) toast(`Updated ${r.updated.length} avatar${r.updated.length > 1 ? 's' : ''} from Discord`);
+    for (const f of r.failed) toast(`${f.name}: ${f.error}`, 'bad');
+  } catch (e) { toast(e.message, 'bad'); }
+  finally { btn.disabled = false; btn.classList.remove('busy'); }
+};
+$('#quitBtn').onclick =() => confirm('Quit the launcher? All running bots will be stopped.') && api('POST', '/api/shutdown').catch(() => {});
 
 // ---------- Dialog helpers (animated close) ----------
 function closeDialog(d) {

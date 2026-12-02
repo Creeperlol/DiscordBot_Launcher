@@ -22,6 +22,7 @@ No more opening VS Code and typing `npm start` in a terminal every time.
    (`npm start` / `node <main>` for Node, `python bot.py` or your `.venv` Python for Python). You can still edit them:
    - **Project folder**: full path to the bot's folder, e.g. `E:\Bots\my_bot`
    - **Name & avatar**: filled in from Discord when the folder has a `.env` with the bot token (**From Discord** fetches it again).
+     To fetch the avatars of all your existing bots at once, click the picture icon in the top bar.
      You can also click the square (or drop an image on it) to upload your own avatar
    - **Start command**: the command you normally type in the terminal, e.g. `npm start`, `node index.js`, `python bot.py`
 3. Click **Start**. That's it 🎉

@@ -732,6 +732,29 @@ const server = http.createServer(async (req, res) => {
       const { cwd } = await readJson(req);
       return send(res, 200, await discordAvatar(cwd));
     }
+    // Fetch every bot's avatar from Discord at once (names are left as they are)
+    if (p === '/api/discord-avatars' && req.method === 'POST') {
+      const list = [...bots.values()];
+      const results = await Promise.all(
+        list.map((b) =>
+          discordAvatar(b.config.cwd).then(
+            (d) => ({ bot: b, avatar: d.avatar }),
+            (e) => ({ bot: b, error: e.message })
+          )
+        )
+      );
+      for (const r of results) {
+        if (r.avatar && bots.get(r.bot.config.id) === r.bot) {
+          r.bot.config.avatar = r.avatar;
+          broadcast('bot', r.bot.info());
+        }
+      }
+      saveConfig();
+      return send(res, 200, {
+        updated: results.filter((r) => r.avatar).map((r) => r.bot.config.name),
+        failed: results.filter((r) => r.error).map((r) => ({ name: r.bot.config.name, error: r.error })),
+      });
+    }
     if (p === '/api/detect' && req.method === 'GET') {
       return send(res, 200, detectProject(url.searchParams.get('path') || ''));
     }
