@@ -294,6 +294,94 @@ function detectProject(dir) {
   return { kind: null, name, command: null };
 }
 
+// ---------- Native Windows folder dialog ----------
+// Shows the real Explorer-style "Select Folder" dialog (IFileOpenDialog with FOS_PICKFOLDERS) through
+// PowerShell, and returns the chosen path (or null if the user cancelled).
+
+const PICKER_PS = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LauncherFolderPicker {
+  [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialogRCW {}
+  [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItem {
+    void BindToHandler(); void GetParent();
+    void GetDisplayName(uint sigdn, out IntPtr name);
+    void GetAttributes(); void Compare();
+  }
+  [ComImport, Guid("42F85136-DB7E-439C-85F1-E4075D135FC8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFileOpenDialog {
+    [PreserveSig] int Show(IntPtr owner);
+    void SetFileTypes(); void SetFileTypeIndex(); void GetFileTypeIndex(); void Advise(); void Unadvise();
+    void SetOptions(uint fos); void GetOptions(out uint fos);
+    void SetDefaultFolder(IShellItem item); void SetFolder(IShellItem item);
+    void GetFolder(); void GetCurrentSelection(); void SetFileName(); void GetFileName();
+    void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+    void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+    void SetFileNameLabel();
+    void GetResult(out IShellItem item);
+  }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+  static extern int SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItem item);
+
+  public static string Pick(string start, IntPtr owner) {
+    var dlg = (IFileOpenDialog)new FileOpenDialogRCW();
+    dlg.SetOptions(0x20 | 0x40 | 0x8); // PICKFOLDERS | FORCEFILESYSTEM | NOCHANGEDIR
+    dlg.SetTitle("Choose your bot's folder");
+    dlg.SetOkButtonLabel("Select folder");
+    if (!string.IsNullOrEmpty(start) && System.IO.Directory.Exists(start)) {
+      Guid iid = typeof(IShellItem).GUID; IShellItem folder;
+      if (SHCreateItemFromParsingName(start, IntPtr.Zero, ref iid, out folder) == 0) dlg.SetFolder(folder);
+    }
+    if (dlg.Show(owner) != 0) return null;
+    IShellItem result; dlg.GetResult(out result);
+    IntPtr p; result.GetDisplayName(0x80058000, out p); // SIGDN_FILESYSPATH
+    string path = Marshal.PtrToStringUni(p); Marshal.FreeCoTaskMem(p);
+    return path;
+  }
+}
+'@
+Add-Type -AssemblyName System.Windows.Forms
+# An invisible topmost window in the middle of the screen, so the dialog opens in front of the browser
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.Opacity = 0
+$owner.FormBorderStyle = 'None'; $owner.StartPosition = 'CenterScreen'; $owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.Show(); $owner.Activate()
+$path = [LauncherFolderPicker]::Pick($env:LAUNCHER_START_DIR, $owner.Handle)
+$owner.Close()
+if ($path) { [Console]::Out.Write($path) }
+`;
+
+let pickerOpen = false;
+function nativePickFolder(startDir) {
+  return new Promise((resolve, reject) => {
+    if (!IS_WIN) return reject(new Error('The native folder dialog is only available on Windows'));
+    if (pickerOpen) return reject(new Error('A folder dialog is already open'));
+    pickerOpen = true;
+    const encoded = Buffer.from(PICKER_PS, 'utf16le').toString('base64');
+    const ps = spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+      env: { ...process.env, LAUNCHER_START_DIR: startDir || '' },
+      windowsHide: true,
+    });
+    let out = '';
+    let err = '';
+    ps.stdout.on('data', (d) => (out += d.toString('utf8')));
+    ps.stderr.on('data', (d) => (err += d.toString('utf8')));
+    ps.on('error', (e) => {
+      pickerOpen = false;
+      reject(e);
+    });
+    ps.on('exit', (code) => {
+      pickerOpen = false;
+      if (code !== 0) return reject(new Error(`Folder dialog failed: ${err.trim().split('\n')[0] || `exit ${code}`}`));
+      resolve(out.trim() || null);
+    });
+  });
+}
+
 function broadcast(event, data) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of sseClients) res.write(payload);
@@ -375,12 +463,16 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/fs' && req.method === 'GET') {
       const dir = url.searchParams.get('path');
       const places = listPlaces();
-      if (!dir) return send(res, 200, { places });
+      if (!dir) return send(res, 200, { places, nativePicker: IS_WIN });
       try {
         return send(res, 200, { places, ...(await listDir(dir)) });
       } catch (e) {
         return send(res, 400, { error: `Can't open folder: ${e.code || e.message}` });
       }
+    }
+    if (p === '/api/pick-folder' && req.method === 'POST') {
+      const { start } = await readJson(req);
+      return send(res, 200, { path: await nativePickFolder(start) });
     }
     if (p === '/api/detect' && req.method === 'GET') {
       return send(res, 200, detectProject(url.searchParams.get('path') || ''));
