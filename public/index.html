@@ -70,7 +70,7 @@
     animation: hazard 1.2s linear infinite; mask: linear-gradient(90deg, #000 0 160px, transparent 160px calc(100% - 60px), #000 calc(100% - 60px)); }
   .conn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); border: 1px solid var(--line); }
   .conn i { width: 6px; height: 6px; background: var(--amber); }
-  .conn.on i { background: var(--cyan); animation: blink 1.6s steps(2) infinite; }
+  .conn.on i { background: var(--cyan); animation: breathe 2.4s ease-in-out infinite; }
   .conn.off { color: var(--red); border-color: rgba(255, 69, 69, .4); }
   .conn.off i { background: var(--red); }
 
@@ -158,7 +158,7 @@
   .btn.busy svg { animation: spin 1s linear infinite; }
   .avatar .dot { position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; background: var(--gray); }
   .avatar.lg .dot { width: 8px; height: 8px; left: 6px; top: 6px; }
-  [data-status=running] .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: blink 1.6s steps(2) infinite; }
+  [data-status=running] .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: breathe 2.4s ease-in-out infinite; }
   [data-status=stopping] .dot { background: var(--amber); animation: blink .5s steps(2) infinite; }
   [data-status=crashed] .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
   [data-status=crashed] .avatar { animation: glitch .45s steps(2) 2; }
@@ -197,7 +197,7 @@
   .stat .v.muted { color: var(--text-3); }
   .pill { display: inline-flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
   .pill i { width: 8px; height: 8px; background: var(--gray); transform: rotate(45deg); }
-  [data-status=running] .pill { color: var(--cyan); } [data-status=running] .pill i { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation: blink 1.6s steps(2) infinite; }
+  [data-status=running] .pill { color: var(--cyan); } [data-status=running] .pill i { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation: breathe 2.4s ease-in-out infinite; }
   [data-status=crashed] .pill { color: var(--red); } [data-status=crashed] .pill i { background: var(--red); }
   [data-status=stopping] .pill { color: var(--amber); } [data-status=stopping] .pill i { background: var(--amber); animation: blink .5s steps(2) infinite; }
   [data-status=stopped] .pill { color: var(--text-2); }
@@ -326,6 +326,7 @@
   @keyframes toast-in { from { opacity: 0; transform: translateX(40px); } }
   @keyframes toast-out { to { opacity: 0; transform: translateX(40px); } }
   @keyframes blink { 50% { opacity: .2; } }
+  @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
   @keyframes glitch { 0% { transform: translate(-3px, 1px); filter: hue-rotate(90deg); } 50% { transform: translate(3px, -1px); } 100% { transform: none; filter: none; } }
   @keyframes pulse-border { 50% { border-color: var(--accent); } }
   @keyframes shimmer { to { background-position: -200% 0, 0 0; } }
