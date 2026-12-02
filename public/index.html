@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DiscordBot Launcher</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%235865f2'/><stop offset='1' stop-color='%23a855f7'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><rect x='8' y='11' width='16' height='12' rx='4' fill='white'/><circle cx='13' cy='17' r='1.8' fill='%235865f2'/><circle cx='19' cy='17' r='1.8' fill='%235865f2'/><rect x='15' y='6' width='2' height='5' rx='1' fill='white'/></svg>">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <style>
   /* Industrial / tactical sci-fi look: sharp cuts, thin rules, yellow signal accent, condensed type */
   :root {
@@ -58,7 +58,8 @@
   .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: rgba(8, 9, 11, .92); border-bottom: 1px solid var(--line); }
   .logo { width: 40px; height: 40px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink);
     clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%); animation: drop .5s var(--snap) both; }
-  .logo svg { width: 22px; height: 22px; stroke-width: 2.4; }
+  .logo { width: 44px; height: 44px; }
+  .logo img { width: 100%; height: 100%; display: block; }
   .brand { animation: fade-left .6s .1s var(--ease) both; }
   .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; line-height: 1.15; }
   .brand .summary { font: 11px var(--mono); letter-spacing: .1em; color: var(--text-2); text-transform: uppercase; }
@@ -75,25 +76,32 @@
 
   /* ---------- Buttons ---------- */
   button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
-  .btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px;
+  /* Chamfered corners: the clip-path cuts the corners off, and a 1px diagonal is drawn in each cut corner
+     so the outline follows the cut instead of breaking. --c = cut size, --bd = outline, --bg = fill */
+  .btn { --c: 8px; --bd: var(--line-2); --bg: var(--panel-3);
+    position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px;
     font: 600 12.5px var(--font); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; color: var(--text);
-    background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--line-2);
-    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-    transition: background .2s, color .2s, transform .12s, box-shadow .2s, opacity .2s; }
+    background:
+      linear-gradient(to bottom right, transparent calc(50% - .2px), var(--bd) calc(50% - .2px), var(--bd) calc(50% + 1px), transparent calc(50% + 1px)) top left / var(--c) var(--c) no-repeat,
+      linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bd) calc(50% - 1px), var(--bd) calc(50% + .2px), transparent calc(50% + .2px)) bottom right / var(--c) var(--c) no-repeat,
+      var(--bg);
+    box-shadow: inset 0 0 0 1px var(--bd);
+    clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+    transition: color .2s, transform .12s, opacity .2s; }
   .btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .22) 50%, transparent 70%); transform: translateX(-120%); }
   .btn:hover::after { transform: translateX(120%); transition: transform .55s var(--ease); }
-  .btn:hover { background: #2c2e35; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+  .btn:hover { --bg: #2c2e35; --bd: rgba(255, 255, 255, .32); }
   .btn:active { transform: translateY(1px); }
   .btn:disabled { opacity: .35; pointer-events: none; }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
-  .btn.primary:hover { background: #ffe14d; }
-  .btn.go { background: rgba(52, 224, 207, .1); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(52, 224, 207, .45); }
-  .btn.go:hover { background: rgba(52, 224, 207, .2); }
-  .btn.danger { background: rgba(255, 69, 69, .1); color: var(--red); box-shadow: inset 0 0 0 1px rgba(255, 69, 69, .45); }
-  .btn.danger:hover { background: rgba(255, 69, 69, .2); }
-  .btn.ghost { background: transparent; box-shadow: none; color: var(--text-2); }
-  .btn.ghost:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
-  .btn.sm { height: 28px; padding: 0 11px; font-size: 11px; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+  .btn.primary { --bg: var(--accent); --bd: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { --bg: #ffe14d; --bd: #ffe14d; }
+  .btn.go { --bg: rgba(52, 224, 207, .1); --bd: rgba(52, 224, 207, .5); color: var(--cyan); }
+  .btn.go:hover { --bg: rgba(52, 224, 207, .2); --bd: var(--cyan); }
+  .btn.danger { --bg: rgba(255, 69, 69, .1); --bd: rgba(255, 69, 69, .5); color: var(--red); }
+  .btn.danger:hover { --bg: rgba(255, 69, 69, .2); --bd: var(--red); }
+  .btn.ghost { --bg: transparent; --bd: transparent; color: var(--text-2); }
+  .btn.ghost:hover { --bg: rgba(255, 255, 255, .05); --bd: transparent; color: var(--text); }
+  .btn.sm { --c: 6px; height: 28px; padding: 0 11px; font-size: 11px; }
   .icon-btn { width: 34px; height: 34px; display: grid; place-items: center; color: var(--text-2); border: 1px solid transparent; transition: color .2s, border-color .2s, background .2s; }
   .icon-btn:hover { color: var(--accent); border-color: var(--line-2); background: rgba(255, 255, 255, .03); }
   .icon-btn:disabled { opacity: .3; pointer-events: none; }
@@ -133,8 +141,9 @@
   .avatar { position: relative; z-index: 1; width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center;
     font: 700 17px var(--font); color: #fff;
     background: linear-gradient(160deg, hsl(var(--h) 38% 34%), hsl(var(--h) 30% 16%)); }
-  .avatar::before { content: ""; position: absolute; inset: 0; border: 1px solid hsl(var(--h) 60% 60% / .5);
-    clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%); }
+  .avatar::before { content: ""; position: absolute; inset: 0; --bd: hsl(var(--h) 60% 62% / .55);
+    box-shadow: inset 0 0 0 1px var(--bd);
+    background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bd) calc(50% - 1px), var(--bd) calc(50% + .2px), transparent calc(50% + .2px)) bottom right / 28% 28% no-repeat; }
   .avatar { clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%); }
   .avatar.lg { width: 72px; height: 72px; font-size: 32px; }
   .avatar .dot { position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; background: var(--gray); }
@@ -350,7 +359,7 @@
 
 <div class="app">
   <header class="topbar">
-    <div class="logo"><svg class="i"><use href="#i-bot"/></svg></div>
+    <div class="logo"><img src="/icon.svg" alt=""></div>
     <div class="brand"><h1>DiscordBot Launcher</h1><div class="summary" id="summary">Loading...</div></div>
     <div class="spacer"></div>
     <span id="conn" class="conn"><i></i><span>Connecting</span></span>
