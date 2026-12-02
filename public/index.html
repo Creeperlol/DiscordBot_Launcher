@@ -211,7 +211,7 @@
   .console-bar { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
   .live { display: inline-flex; align-items: center; gap: 9px; font: 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
   .live i { width: 7px; height: 7px; background: var(--gray); }
-  [data-status=running] .live i { background: var(--red); animation: blink 1s steps(2) infinite; }
+  [data-status=running] .live i { background: var(--red); animation: onoff 2s steps(1) infinite; }
   .console .scan { position: absolute; left: 0; right: 0; top: 0; height: 80px; pointer-events: none; z-index: 1;
     background: linear-gradient(transparent, rgba(255, 214, 10, .035), transparent); animation: scan 6s linear infinite; }
   [data-status=stopped] .console .scan, [data-status=crashed] .console .scan { display: none; }
@@ -326,6 +326,7 @@
   @keyframes toast-in { from { opacity: 0; transform: translateX(40px); } }
   @keyframes toast-out { to { opacity: 0; transform: translateX(40px); } }
   @keyframes blink { 50% { opacity: .2; } }
+  @keyframes onoff { 50% { opacity: 0; } }
   @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
   @keyframes glitch { 0% { transform: translate(-3px, 1px); filter: hue-rotate(90deg); } 50% { transform: translate(3px, -1px); } 100% { transform: none; filter: none; } }
   @keyframes pulse-border { 50% { border-color: var(--accent); } }
