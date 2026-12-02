@@ -7,7 +7,7 @@ No more opening VS Code and typing `npm start` in a terminal every time.
 - Works with bots in any language (Node.js, Python, ...) as long as they start with a single command
 - Live logs, uptime and PID for each bot
 - Notices bots that are already running outside the launcher (e.g. `npm start` in a VS Code terminal), and can stop or restart them
-- Custom avatar for each bot (or a coloured first letter)
+- Each bot's own Discord avatar and name, filled in automatically (or upload your own image)
 - Runs in the system tray on Windows: no console window, crash notifications, start with Windows
 - Optional auto-start when the launcher opens, and auto-restart on crash (gives up after more than 5 crashes in 1 minute)
 - Closing the launcher stops every bot, including their child processes
@@ -21,7 +21,8 @@ No more opening VS Code and typing `npm start` in a terminal every time.
    Folders that look like bots are tagged **Node.js** or **Python**, and the name and start command are filled in for you
    (`npm start` / `node <main>` for Node, `python bot.py` or your `.venv` Python for Python). You can still edit them:
    - **Project folder**: full path to the bot's folder, e.g. `E:\Bots\my_bot`
-   - **Name & avatar**: anything you like; click the square (or drop an image on it) to upload an avatar
+   - **Name & avatar**: filled in from Discord when the folder has a `.env` with the bot token (**From Discord** fetches it again).
+     You can also click the square (or drop an image on it) to upload your own avatar
    - **Start command**: the command you normally type in the terminal, e.g. `npm start`, `node index.js`, `python bot.py`
 3. Click **Start**. That's it 🎉
 
@@ -61,6 +62,8 @@ $env:PORT = 4000; node server.js
 Add `--no-open` to skip opening the browser.
 
 ## Tips
+
+- **From Discord** reads the bot token from the bot folder's `.env` (or `config.json`) and sends it only to `discord.com` to look up the bot's name and avatar. The token is never saved by the launcher.
 
 - For a Python bot in a virtual environment, use `.venv\Scripts\python bot.py` as the start command.
 - The launcher sets `PYTHONUNBUFFERED=1` so Python `print` output shows up in the logs immediately.

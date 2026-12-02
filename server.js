@@ -452,6 +452,71 @@ async function listDir(dir) {
   return { path: abs, parent: parent === abs ? null : parent, kind: projectKind(abs), dirs };
 }
 
+// ---------- Discord avatar ----------
+// Reads the bot token from the bot's own .env / config.json and asks Discord for the bot's name and
+// avatar. The token is only sent to discord.com, and is never stored or returned to the page.
+
+const TOKEN_RE = /^[\w-]{20,}\.[\w-]{5,}\.[\w-]{25,}$/;
+
+function findBotToken(dir) {
+  const unquote = (v) => v.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+  for (const file of ['.env', '.env.local', '.env.production', '.env.development']) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, file), 'utf8');
+    } catch {
+      continue;
+    }
+    const pairs = text
+      .split(/\r?\n/)
+      .map((l) => l.match(/^\s*(?:export\s+)?([\w.-]+)\s*=\s*(.*)$/))
+      .filter(Boolean)
+      .map(([, key, value]) => [key, unquote(value.replace(/\s+#.*$/, ''))]);
+    // Prefer keys that mention TOKEN, but accept any value that looks like a bot token
+    const hit = pairs.find(([k, v]) => /token/i.test(k) && TOKEN_RE.test(v)) || pairs.find(([, v]) => TOKEN_RE.test(v));
+    if (hit) return hit[1];
+  }
+  for (const file of ['config.json', 'settings.json', 'config/config.json']) {
+    try {
+      const found = [];
+      const walk = (o, depth) => {
+        if (depth > 3 || !o || typeof o !== 'object') return;
+        for (const [k, v] of Object.entries(o)) {
+          if (typeof v === 'string' && TOKEN_RE.test(v)) found.push([k, v]);
+          else walk(v, depth + 1);
+        }
+      };
+      walk(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')), 0);
+      const hit = found.find(([k]) => /token/i.test(k)) || found[0];
+      if (hit) return hit[1];
+    } catch {
+      /* missing or not JSON */
+    }
+  }
+  return null;
+}
+
+async function discordAvatar(dir) {
+  const abs = path.resolve(String(dir || ''));
+  if (!dir || !fs.existsSync(abs)) throw new Error('Pick the bot folder first');
+  const token = findBotToken(abs);
+  if (!token) throw new Error('No bot token found in .env or config.json in this folder');
+  const res = await fetch('https://discord.com/api/v10/users/@me', {
+    headers: { Authorization: `Bot ${token}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status === 401) throw new Error('Discord rejected the token in this folder (401)');
+  if (!res.ok) throw new Error(`Discord API error ${res.status}`);
+  const user = await res.json();
+  const img = user.avatar
+    ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`
+    : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
+  const pic = await fetch(img, { signal: AbortSignal.timeout(10_000) });
+  if (!pic.ok) throw new Error(`Couldn't download the avatar (${pic.status})`);
+  const buf = Buffer.from(await pic.arrayBuffer());
+  return { name: user.global_name || user.username, avatar: `data:image/png;base64,${buf.toString('base64')}` };
+}
+
 // Guess a name and start command for a bot folder
 function detectProject(dir) {
   const abs = path.resolve(dir);
@@ -662,6 +727,10 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/pick-folder' && req.method === 'POST') {
       const { start } = await readJson(req);
       return send(res, 200, { path: await nativePickFolder(start) });
+    }
+    if (p === '/api/discord-avatar' && req.method === 'POST') {
+      const { cwd } = await readJson(req);
+      return send(res, 200, await discordAvatar(cwd));
     }
     if (p === '/api/detect' && req.method === 'GET') {
       return send(res, 200, detectProject(url.searchParams.get('path') || ''));

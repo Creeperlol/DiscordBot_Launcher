@@ -155,6 +155,7 @@
   .avatar-drop:hover { filter: brightness(1.2); }
   .avatar-drop.over { transform: scale(1.06); filter: brightness(1.3); }
   .avatar-drop .dot { display: none; }
+  .btn.busy svg { animation: spin 1s linear infinite; }
   .avatar .dot { position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; background: var(--gray); }
   .avatar.lg .dot { width: 8px; height: 8px; left: 6px; top: 6px; }
   [data-status=running] .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: blink 1.6s steps(2) infinite; }
@@ -417,9 +418,9 @@
           <div class="name-col">
             <input type="text" id="f-name" name="name" required placeholder="e.g. Stats Bot" autocomplete="off" spellcheck="false">
             <div class="avatar-actions">
+              <button type="button" class="btn sm" id="discordBtn" title="Use the bot's own Discord avatar (reads the token from the bot folder's .env)"><svg class="i"><use href="#i-bot"/></svg>From Discord</button>
               <button type="button" class="btn sm" id="avatarBtn"><svg class="i"><use href="#i-image"/></svg>Upload image</button>
               <button type="button" class="btn ghost sm" id="avatarClear">Remove</button>
-              <span class="hint">PNG / JPG / WebP / GIF, cropped to a square</span>
             </div>
           </div>
           <input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
@@ -695,6 +696,7 @@ for (const d of document.querySelectorAll('dialog')) {
 const form = $('#form');
 let autoCommand = null; // the last command we filled in automatically
 let formAvatar = null;  // data URL of the avatar being edited, or null for the letter
+let autoName = null;    // the last name we filled in automatically
 
 function refreshFormAvatar() { paintAvatar($('#f-avatar'), { name: form.name.value.trim() || '?', avatar: formAvatar }); }
 form.name.addEventListener('input', refreshFormAvatar);
@@ -719,6 +721,28 @@ function loadAvatar(file) {
 $('#avatarBtn').onclick = $('#f-avatar').onclick = () => $('#avatarFile').click();
 $('#avatarFile').onchange = (e) => { loadAvatar(e.target.files[0]); e.target.value = ''; };
 $('#avatarClear').onclick = () => { formAvatar = null; refreshFormAvatar(); };
+
+// Ask the launcher to fetch the bot's own avatar (and name) from Discord, using the token in its folder
+async function discordAvatar(quiet) {
+  const cwd = form.cwd.value.trim().replace(/^"|"$/g, '');
+  if (!cwd) { if (!quiet) toast('Pick the bot folder first', 'bad'); return; }
+  const btn = $('#discordBtn');
+  btn.disabled = true; btn.classList.add('busy');
+  try {
+    const d = await api('POST', '/api/discord-avatar', { cwd });
+    if (form.cwd.value.trim().replace(/^"|"$/g, '') !== cwd) return; // folder changed meanwhile
+    formAvatar = d.avatar;
+    const name = form.name.value.trim();
+    if (!name || name === autoName) { form.name.value = autoName = d.name; flash(form.name); }
+    refreshFormAvatar();
+    if (!quiet) toast(`Got ${d.name}'s avatar from Discord`);
+  } catch (e) {
+    if (!quiet) toast(e.message, 'bad');
+  } finally {
+    btn.disabled = false; btn.classList.remove('busy');
+  }
+}
+$('#discordBtn').onclick = () => discordAvatar(false);
 const drop = $('#f-avatar');
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -729,7 +753,7 @@ function openForm(b) {
   form.reset();
   formAvatar = b ? b.avatar || null : null;
   refreshFormAvatar();
-  autoCommand = null;
+  autoCommand = null; autoName = null;
   $('#formErr').textContent = '';
   $('#detected').hidden = true;
   $('#dlgTitle').textContent = b ? `Edit ${b.name}` : 'Add bot';
@@ -752,7 +776,7 @@ async function applyFolder(dir) {
   form.cwd.value = dir; flash(form.cwd);
   try {
     const d = await api('GET', `/api/detect?path=${encodeURIComponent(dir)}`);
-    if (!form.name.value.trim()) { form.name.value = d.name; flash(form.name); refreshFormAvatar(); }
+    if (!form.name.value.trim()) { form.name.value = autoName = d.name; flash(form.name); refreshFormAvatar(); }
     const cmd = form.command.value.trim();
     if (d.command && (!cmd || cmd === autoCommand || !editingId)) {
       form.command.value = d.command; autoCommand = d.command; flash(form.command);
@@ -763,6 +787,7 @@ async function applyFolder(dir) {
       det.hidden = false; det.style.animation = 'none'; det.offsetHeight; det.style.animation = '';
     } else det.hidden = true;
   } catch { /* detection is best-effort */ }
+  if (!formAvatar) discordAvatar(true); // quietly use the bot's Discord avatar when we can
 }
 form.cwd.addEventListener('change', () => form.cwd.value.trim() && applyFolder(form.cwd.value.trim().replace(/^"|"$/g, '')));
 
