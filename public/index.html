@@ -146,6 +146,15 @@
     box-shadow: inset 0 0 0 1px var(--bd);
     background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bd) calc(50% - 1px), var(--bd) calc(50% + .2px), transparent calc(50% + .2px)) bottom right / 16% 16% no-repeat; }
   .avatar.lg { width: 72px; height: 72px; font-size: 32px; }
+  .avatar.img { background-size: cover; background-position: center; color: transparent; }
+  .name-row { display: flex; gap: 14px; align-items: flex-start; }
+  .name-col { flex: 1; min-width: 0; }
+  .avatar-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .avatar-actions .hint { margin: 0; }
+  .avatar-drop { cursor: pointer; padding: 0; border: 0; transition: filter .2s, transform .15s; }
+  .avatar-drop:hover { filter: brightness(1.2); }
+  .avatar-drop.over { transform: scale(1.06); filter: brightness(1.3); }
+  .avatar-drop .dot { display: none; }
   .avatar .dot { position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; background: var(--gray); }
   .avatar.lg .dot { width: 8px; height: 8px; left: 6px; top: 6px; }
   [data-status=running] .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: blink 1.6s steps(2) infinite; }
@@ -358,6 +367,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></symbol>
   <symbol id="i-broom" viewBox="0 0 24 24"><path d="M19 5L11 13M7 13l4 4-2 4H4l-1-3z"/><path d="M9 11l4 4"/></symbol>
 </svg>
 <script>const ico = (n, cls = '') => `<svg class="i ${cls}"><use href="#i-${n}"/></svg>`;</script>
@@ -401,8 +411,19 @@
         <div class="hint">Pick the folder your bot lives in &mdash; the name and start command are filled in for you.</div>
       </div>
       <div class="field">
-        <label for="f-name">Name</label>
-        <input type="text" id="f-name" name="name" required placeholder="e.g. Stats Bot" autocomplete="off" spellcheck="false">
+        <label for="f-name">Name &amp; avatar</label>
+        <div class="name-row">
+          <button type="button" class="avatar lg avatar-drop" id="f-avatar" title="Click or drop an image to set the avatar"></button>
+          <div class="name-col">
+            <input type="text" id="f-name" name="name" required placeholder="e.g. Stats Bot" autocomplete="off" spellcheck="false">
+            <div class="avatar-actions">
+              <button type="button" class="btn sm" id="avatarBtn"><svg class="i"><use href="#i-image"/></svg>Upload image</button>
+              <button type="button" class="btn ghost sm" id="avatarClear">Remove</button>
+              <span class="hint">PNG / JPG / WebP / GIF, cropped to a square</span>
+            </div>
+          </div>
+          <input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        </div>
       </div>
       <div class="field">
         <label for="f-cmd">Start command</label>
@@ -471,6 +492,13 @@ function toast(msg, type = 'ok') {
   setTimeout(() => { el.classList.add('out'); el.addEventListener('animationend', () => el.remove(), { once: true }); }, 3200);
 }
 
+// Custom image if the bot has one, otherwise the coloured first letter
+function paintAvatar(av, b) {
+  av.style.setProperty('--h', hue(b.name || '?'));
+  av.classList.toggle('img', !!b.avatar);
+  av.style.backgroundImage = b.avatar ? `url("${b.avatar}")` : '';
+  av.innerHTML = `${initial(b.name || '?')}<span class="dot"></span>`;
+}
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.codePointAt(0)) % 360; return h; }
 function initial(name) { return esc([...name.trim()][0] || '?').toUpperCase(); }
 const live = (b) => b.status === 'running' || b.status === 'stopping';
@@ -484,7 +512,7 @@ function uptime(b) {
   return (d ? d + 'd ' : '') + (h || d ? h + 'h ' : '') + (m || h || d ? m + 'm ' : '') + s + 's';
 }
 function subtitle(b) {
-  if (b.status === 'running') return `Running · ${uptime(b)}`;
+  if (b.status === 'running') return `${b.external ? 'Running outside' : 'Running'} · ${uptime(b)}`;
   if (b.status === 'crashed') return `Crashed (exit ${b.exitCode})`;
   return STATUS[b.status] || b.status;
 }
@@ -515,8 +543,7 @@ function renderList() {
       el.appendChild(card);
     }
     const av = $('.avatar', card);
-    av.style.setProperty('--h', hue(b.name));
-    av.innerHTML = `${initial(b.name)}<span class="dot"></span>`;
+    paintAvatar(av, b);
     card.dataset.status = b.status;
     card.classList.toggle('sel', b.id === selected);
     $('.name', card).textContent = b.name;
@@ -588,13 +615,13 @@ function updateDetail(b) {
   if (!d || b.id !== selected) return;
   d.dataset.status = b.status;
   const av = $('.avatar', d);
-  av.style.setProperty('--h', hue(b.name));
-  av.innerHTML = `${initial(b.name)}<span class="dot"></span>`;
+  paintAvatar(av, b);
   $('.d-id', d).textContent = b.id;
   $('.d-name', d).textContent = b.name;
   $('.d-cwd', d).textContent = b.cwd; $('.d-cwd', d).parentElement.title = b.cwd;
   $('.d-cmd', d).textContent = b.command;
-  $('.d-status', d).textContent = STATUS[b.status] || b.status;
+  $('.d-status', d).textContent = (STATUS[b.status] || b.status) + (b.external && b.status === 'running' ? ' · outside launcher' : '');
+  $('.d-status', d).parentElement.title = b.external ? 'Started outside the launcher (e.g. in a terminal). Restart it here to see live logs.' : '';
   const up = uptime(b);
   $('.d-uptime', d).textContent = up || '—'; $('.d-uptime', d).classList.toggle('muted', !up);
   $('.d-pid', d).textContent = b.pid || '—'; $('.d-pid', d).classList.toggle('muted', !b.pid);
@@ -667,10 +694,41 @@ for (const d of document.querySelectorAll('dialog')) {
 // ---------- Add / edit form ----------
 const form = $('#form');
 let autoCommand = null; // the last command we filled in automatically
+let formAvatar = null;  // data URL of the avatar being edited, or null for the letter
+
+function refreshFormAvatar() { paintAvatar($('#f-avatar'), { name: form.name.value.trim() || '?', avatar: formAvatar }); }
+form.name.addEventListener('input', refreshFormAvatar);
+
+// Read an image, centre-crop it to a square and shrink it to 128px so bots.json stays small
+function loadAvatar(file) {
+  if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return toast('Please choose a PNG, JPG, WebP or GIF image', 'bad');
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    const size = 128, side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    URL.revokeObjectURL(url);
+    formAvatar = c.toDataURL('image/webp', 0.9);
+    if (!formAvatar.startsWith('data:image/webp')) formAvatar = c.toDataURL('image/png');
+    refreshFormAvatar();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that image", 'bad'); };
+  img.src = url;
+}
+$('#avatarBtn').onclick = $('#f-avatar').onclick = () => $('#avatarFile').click();
+$('#avatarFile').onchange = (e) => { loadAvatar(e.target.files[0]); e.target.value = ''; };
+$('#avatarClear').onclick = () => { formAvatar = null; refreshFormAvatar(); };
+const drop = $('#f-avatar');
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); loadAvatar(e.dataTransfer.files[0]); });
 
 function openForm(b) {
   editingId = b ? b.id : null;
   form.reset();
+  formAvatar = b ? b.avatar || null : null;
+  refreshFormAvatar();
   autoCommand = null;
   $('#formErr').textContent = '';
   $('#detected').hidden = true;
@@ -694,7 +752,7 @@ async function applyFolder(dir) {
   form.cwd.value = dir; flash(form.cwd);
   try {
     const d = await api('GET', `/api/detect?path=${encodeURIComponent(dir)}`);
-    if (!form.name.value.trim()) { form.name.value = d.name; flash(form.name); }
+    if (!form.name.value.trim()) { form.name.value = d.name; flash(form.name); refreshFormAvatar(); }
     const cmd = form.command.value.trim();
     if (d.command && (!cmd || cmd === autoCommand || !editingId)) {
       form.command.value = d.command; autoCommand = d.command; flash(form.command);
@@ -710,7 +768,7 @@ form.cwd.addEventListener('change', () => form.cwd.value.trim() && applyFolder(f
 
 form.onsubmit = async (e) => {
   e.preventDefault();
-  const body = { name: form.name.value, cwd: form.cwd.value.trim().replace(/^"|"$/g, ''), command: form.command.value,
+  const body = { avatar: formAvatar, name: form.name.value, cwd: form.cwd.value.trim().replace(/^"|"$/g, ''), command: form.command.value,
     autoStart: form.autoStart.checked, autoRestart: form.autoRestart.checked };
   try {
     const saved = editingId

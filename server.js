@@ -4,7 +4,9 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { spawn, exec } = require('child_process');
+const os = require('os');
+const crypto = require('crypto');
+const { spawn, exec, execFile } = require('child_process');
 
 const PORT = Number(process.env.PORT) || 3939;
 const HOST = '127.0.0.1';
@@ -42,7 +44,14 @@ function sanitizeConfig(input, existingId) {
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
     throw new Error(`Folder not found: ${cwd}`);
   }
-  return {
+  // Optional custom avatar: a small image data URL made by the web UI (null = use the first letter)
+  let avatar = null;
+  if (input.avatar != null && input.avatar !== '') {
+    avatar = String(input.avatar);
+    if (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(avatar)) throw new Error('Avatar must be a PNG, JPG, WebP or GIF image');
+    if (avatar.length > 400_000) throw new Error('Avatar image is too large');
+  }
+  const cfg = {
     id: existingId || makeId(name),
     name,
     cwd,
@@ -50,6 +59,8 @@ function sanitizeConfig(input, existingId) {
     autoStart: !!input.autoStart,
     autoRestart: !!input.autoRestart,
   };
+  if (avatar) cfg.avatar = avatar;
+  return cfg;
 }
 
 function makeId(name) {
@@ -77,16 +88,40 @@ class Bot {
     this.userStopped = false;
     this.recentCrashes = [];
     this.restartTimer = null;
+    this.external = null; // { pids, startedAt } when the bot is running but wasn't started by the launcher
   }
 
   info() {
     return {
       ...this.config,
       status: this.status,
-      pid: this.proc ? this.proc.pid : null,
+      pid: this.proc ? this.proc.pid : this.external ? this.external.pids[0] : null,
       startedAt: this.startedAt,
       exitCode: this.exitCode,
+      external: !!this.external,
     };
+  }
+
+  // Called by the process scanner: `found` is { pids, startedAt } or null
+  setExternal(found) {
+    if (this.proc) return;
+    if (found) {
+      const same = this.external && this.external.pids.join() === found.pids.join();
+      if (same) return;
+      const isNew = !this.external;
+      this.external = found;
+      this.startedAt = found.startedAt || Date.now();
+      this.exitCode = null;
+      if (isNew) {
+        this.log(`[launcher] Already running outside the launcher (PID ${found.pids.join(', ')}). Its output can't be shown here; press Restart to run it from the launcher with live logs.`, 'sys');
+      }
+      this.setStatus('running');
+    } else if (this.external) {
+      this.external = null;
+      this.startedAt = null;
+      this.log('[launcher] The bot started outside the launcher has stopped', 'sys');
+      if (this.status !== 'stopping') this.setStatus('stopped');
+    }
   }
 
   log(text, stream = 'out') {
@@ -106,7 +141,7 @@ class Bot {
   }
 
   start() {
-    if (this.proc) return;
+    if (this.proc || this.external) return;
     clearTimeout(this.restartTimer);
     this.restartTimer = null;
     this.userStopped = false;
@@ -175,6 +210,7 @@ class Bot {
   stop() {
     clearTimeout(this.restartTimer);
     this.restartTimer = null;
+    if (this.external) return this.stopExternal();
     if (!this.proc) {
       if (this.status === 'crashed') this.setStatus('stopped');
       return Promise.resolve();
@@ -191,6 +227,17 @@ class Bot {
         if (this.proc === proc) killTree(proc.pid, true);
       }, 10_000).unref();
     });
+  }
+
+  async stopExternal() {
+    const { pids } = this.external;
+    this.setStatus('stopping');
+    this.log(`[launcher] Stopping the process started outside the launcher (PID ${pids.join(', ')})...`, 'sys');
+    await Promise.all(pids.map(killExternal));
+    this.external = null;
+    this.startedAt = null;
+    this.log('[launcher] Stopped', 'sys');
+    this.setStatus('stopped');
   }
 
   async restart() {
@@ -214,6 +261,148 @@ function killTree(pid, force = true) {
 function stripAnsi(s) {
   // eslint-disable-next-line no-control-regex
   return s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+}
+
+// ---------- Finding bots that were started outside the launcher ----------
+// e.g. with `npm start` in a VS Code terminal. We list processes with their working directory and
+// command line, and match them against each bot's folder and start command.
+
+const RUNTIMES = new Set(['node', 'python', 'pythonw', 'py', 'python3', 'bun', 'deno', 'java', 'javaw', 'dotnet', 'ruby', 'php']);
+// Editor tooling (language servers, ...) also runs node inside project folders - never treat those as bots
+const TOOLING = /[\\/]\.vscode|[\\/]extensions[\\/]|--stdio|--node-ipc|--clientProcessId|typescript[\\/]lib|eslint|prettier/i;
+const SCAN_INTERVAL = 10_000;
+let scanner = null; // async () => [{ pid, ppid, startedAt, name, cwd, cmd }] or null when unavailable
+
+function killExternal(pid) {
+  return new Promise((resolve) => {
+    if (IS_WIN) return exec(`taskkill /pid ${pid} /T /F`, () => resolve());
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      /* already gone */
+    }
+    resolve();
+  });
+}
+
+async function makeScanner() {
+  if (IS_WIN) {
+    // A tiny C# helper (lib/procscan.cs), compiled once with the C# compiler that ships with Windows
+    const csc = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+    const src = path.join(ROOT, 'lib', 'procscan.cs');
+    if (process.arch !== 'x64' || !fs.existsSync(csc) || !fs.existsSync(src)) return null;
+    const hash = crypto.createHash('sha1').update(fs.readFileSync(src)).digest('hex').slice(0, 10);
+    const exe = path.join(os.tmpdir(), `discordbot-launcher-procscan-${hash}.exe`);
+    if (!fs.existsSync(exe)) {
+      const ok = await new Promise((resolve) =>
+        execFile(csc, ['-nologo', '-optimize', '-platform:x64', `-out:${exe}`, src], { windowsHide: true }, (err) => resolve(!err))
+      );
+      if (!ok) return null;
+    }
+    return () =>
+      new Promise((resolve) =>
+        execFile(exe, { windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 15_000 }, (err, out) => {
+          if (err) return resolve(null);
+          resolve(
+            out
+              .split('\n')
+              .filter(Boolean)
+              .map((line) => {
+                const [pid, ppid, startedAt, name, cwd, cmd] = line.split('\t');
+                return { pid: +pid, ppid: +ppid, startedAt: +startedAt || null, name, cwd, cmd };
+              })
+          );
+        })
+      );
+  }
+  if (process.platform === 'linux') {
+    const bootMs = Date.now() - os.uptime() * 1000;
+    return async () => {
+      const list = [];
+      for (const d of fs.readdirSync('/proc')) {
+        if (!/^\d+$/.test(d)) continue;
+        try {
+          const stat = fs.readFileSync(`/proc/${d}/stat`, 'utf8');
+          const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+          list.push({
+            pid: +d,
+            ppid: +rest[1],
+            startedAt: Math.round(bootMs + (+rest[19] / 100) * 1000), // start time in clock ticks (USER_HZ = 100)
+            name: stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')')),
+            cwd: fs.readlinkSync(`/proc/${d}/cwd`),
+            cmd: fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0').join(' ').trim(),
+          });
+        } catch {
+          /* exited, or belongs to another user */
+        }
+      }
+      return list;
+    };
+  }
+  return null;
+}
+
+function normPath(p) {
+  const n = path.resolve(p).replace(/[\\/]+$/, '');
+  return IS_WIN ? n.toLowerCase() : n;
+}
+
+// Script files a bot's start command runs, e.g. "python bot.py" -> bot.py, "npm start" -> what the
+// package.json start script runs (or its "main"). An empty list means "anything in the folder".
+function scriptHints(cfg) {
+  const files = (cmd) => (cmd.match(/[^\s"']+\.(?:[cm]?[jt]s|py)\b/gi) || []).map((f) => path.basename(f).toLowerCase());
+  let hints = files(cfg.command);
+  const npm = cfg.command.match(/^(?:npm|yarn|pnpm|bun)(?:\s+run)?\s+([\w:.-]+)/i);
+  if (npm) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(cfg.cwd, 'package.json'), 'utf8'));
+      const script = (pkg.scripts || {})[npm[1]] || '';
+      hints = hints.concat(files(script));
+      if (!files(script).length) hints.push(path.basename(pkg.main || 'index.js').toLowerCase());
+    } catch {
+      /* no package.json */
+    }
+  }
+  return hints;
+}
+
+let scanning = false;
+async function scanExternal() {
+  const candidates = [...bots.values()].filter((b) => !b.proc && b.status !== 'stopping');
+  if (!scanner || scanning || !candidates.length) return;
+  scanning = true;
+  try {
+    const procs = await scanner();
+    if (!procs) return;
+    const byPid = new Map(procs.map((p) => [p.pid, p]));
+    // Skip the launcher itself and everything it started
+    const ours = (p) => {
+      for (let i = 0; p && i < 64; i++, p = byPid.get(p.ppid)) if (p.pid === process.pid) return true;
+      return false;
+    };
+    const useful = procs.filter(
+      (p) => RUNTIMES.has(p.name.toLowerCase().replace(/\.exe$/, '')) && p.cwd && !TOOLING.test(p.cmd) && !ours(p)
+    );
+
+    for (const bot of candidates) {
+      if (bot.proc || bot.status === 'stopping') continue; // changed while we were scanning
+      const dir = normPath(bot.config.cwd);
+      const hints = scriptHints(bot.config);
+      const matches = useful.filter((p) => {
+        const cwd = normPath(p.cwd);
+        if (cwd !== dir && !cwd.startsWith(dir + path.sep)) return false;
+        if (!hints.length) return true;
+        const args = p.cmd.toLowerCase().match(/"[^"]*"|\S+/g) || [];
+        return args.some((a) => hints.includes(path.basename(a.replace(/"/g, ''))));
+      });
+      // Keep only the top of each process tree (e.g. nodemon, not the node it restarts)
+      const pids = new Set(matches.map((p) => p.pid));
+      const roots = matches.filter((p) => !pids.has(p.ppid)).sort((a, b) => a.startedAt - b.startedAt);
+      bot.setExternal(roots.length ? { pids: roots.map((p) => p.pid), startedAt: roots[0].startedAt } : null);
+    }
+  } finally {
+    scanning = false;
+  }
 }
 
 // ---------- Folder browsing (for the folder picker) ----------
@@ -571,11 +760,19 @@ server.on('error', (e) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
   const url = `http://localhost:${PORT}`;
   console.log(`DiscordBot Launcher running at ${url}`);
   console.log('Closing this window (or pressing Ctrl+C) stops all bots.');
+  // Look for bots that are already running first, so auto-start doesn't launch a second copy
+  try {
+    scanner = await makeScanner();
+    await scanExternal();
+  } catch (e) {
+    console.error(`Process scan failed: ${e.message}`);
+  }
   for (const b of bots.values()) if (b.config.autoStart) b.start();
+  setInterval(() => scanExternal().catch(() => {}), SCAN_INTERVAL).unref();
   if (!process.argv.includes('--no-open')) openBrowser();
 });
 
@@ -591,7 +788,8 @@ async function shutdown() {
   shuttingDown = true;
   console.log('\nStopping all bots...');
   await Promise.race([
-    Promise.all([...bots.values()].map((b) => b.stop())),
+    // Bots that were started outside the launcher keep running
+    Promise.all([...bots.values()].filter((b) => !b.external).map((b) => b.stop())),
     new Promise((r) => setTimeout(r, 8000)),
   ]);
   process.exit(0);
