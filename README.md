@@ -5,7 +5,7 @@ No more opening VS Code and typing `npm start` in a terminal every time.
 
 - Zero dependencies: just [Node.js](https://nodejs.org/) 18+, no `npm install` needed
 - Works with bots in any language (Node.js, Python, ...) as long as they start with a single command
-- Live logs, uptime and PID for each bot
+- Live logs, uptime and PID for each bot, plus a command line to type into the bot (its standard input)
 - Notices bots that are already running outside the launcher (e.g. `npm start` in a VS Code terminal), and can stop or restart them
 - Each bot's own Discord avatar and name, filled in automatically (or upload your own image)
 - Runs in the system tray on Windows: no console window, crash notifications, start with Windows

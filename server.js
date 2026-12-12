@@ -178,6 +178,7 @@ class Bot {
     proc.stdout.on('data', (d) => this.log(d.toString('utf8'), 'out'));
     proc.stderr.on('data', (d) => this.log(d.toString('utf8'), 'err'));
     proc.on('error', (err) => this.log(`[launcher] Failed to start: ${err.message}`, 'sys'));
+    proc.stdin.on('error', () => {}); // the bot closed its input; ignore writes after that
     proc.on('exit', (code, signal) => this.onExit(code, signal));
   }
 
@@ -786,7 +787,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
-    const m = p.match(/^\/api\/bots\/([^/]+)(?:\/(start|stop|restart|logs|clear-logs))?$/);
+    const m = p.match(/^\/api\/bots\/([^/]+)(?:\/(start|stop|restart|logs|clear-logs|input))?$/);
     if (m) {
       const bot = bots.get(decodeURIComponent(m[1]));
       if (!bot) return send(res, 404, { error: 'Bot not found' });
@@ -807,6 +808,18 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
       if (action === 'logs' && req.method === 'GET') return send(res, 200, bot.logs);
+      // Send a line of text to the bot's standard input, as if typed in its terminal
+      if (action === 'input' && req.method === 'POST') {
+        const text = String((await readJson(req)).text ?? '').replace(/\r?\n/g, ' ');
+        if (!bot.proc) {
+          return send(res, 409, {
+            error: bot.external ? 'This bot was started outside the launcher. Restart it here to send it commands.' : 'The bot is not running',
+          });
+        }
+        bot.log(`> ${text}`, 'in');
+        bot.proc.stdin.write(text + '\n');
+        return send(res, 200, { ok: true });
+      }
       if (req.method === 'POST') {
         if (action === 'start') bot.start();
         else if (action === 'stop') await bot.stop();

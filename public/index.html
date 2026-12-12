@@ -215,7 +215,7 @@
   .console .scan { position: absolute; left: 0; right: 0; top: 0; height: 80px; pointer-events: none; z-index: 1;
     background: linear-gradient(transparent, rgba(255, 214, 10, .035), transparent); animation: scan 6s linear infinite; }
   [data-status=stopped] .console .scan, [data-status=crashed] .console .scan { display: none; }
-  #log { flex: 1; overflow-y: auto; margin: 0; padding: 10px 14px 24px; font: 12.5px/1.65 var(--mono); white-space: pre-wrap; word-break: break-word;
+  #log { flex: 1; overflow-y: auto; margin: 0; padding: 10px 14px 120px; font: 12.5px/1.65 var(--mono); white-space: pre-wrap; word-break: break-word;
     background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px); }
   .ln { display: flex; gap: 12px; padding-left: 6px; border-left: 2px solid transparent; }
   .ln:hover { background: rgba(255, 255, 255, .03); border-left-color: var(--line-2); }
@@ -224,8 +224,15 @@
   .ln .m { color: #c8cad1; min-width: 0; }
   .ln.err { border-left-color: rgba(255, 69, 69, .5); } .ln.err .m { color: #ff8a8a; }
   .ln.sys .m { color: var(--accent); }
+  .ln.in .m { color: var(--cyan); }
+  .cmd { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-top: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
+  .cmd .prompt { color: var(--accent); font: 700 13px var(--mono); user-select: none; }
+  .cmd input { flex: 1; min-width: 0; height: 40px; background: none; border: 0; outline: 0; padding: 0; color: var(--text); font: 12.5px var(--mono); }
+  .cmd input::placeholder { color: var(--text-3); }
+  .cmd:focus-within { background: rgba(255, 214, 10, .04); box-shadow: inset 2px 0 0 var(--accent); }
+  .cmd input:disabled { cursor: not-allowed; }
   .log-empty { color: var(--text-3); padding: 34px 0; text-align: center; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; }
-  .jump { position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .3s var(--ease); }
+  .jump { position: absolute; left: 50%; bottom: 56px; z-index: 3; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .3s var(--ease); }
   .jump.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 
   .placeholder { flex: 1; display: grid; place-items: center; text-align: center; color: var(--text-3); letter-spacing: .12em; text-transform: uppercase; font-size: 12px; animation: fade .6s both; }
@@ -603,6 +610,8 @@ function renderDetail() {
       <div class="scan"></div>
       <pre id="log"></pre>
       <button class="btn sm jump" id="jump">${ico('down')}Jump to latest</button>
+      <form class="cmd" id="cmdForm" autocomplete="off"><span class="prompt">&gt;</span>
+        <input id="cmdInput" spellcheck="false" maxlength="2000"></form>
     </div>
   </div>`;
   updateDetail(b);
@@ -612,7 +621,29 @@ function renderDetail() {
   pre.scrollTop = pre.scrollHeight;
   pre.addEventListener('scroll', () => $('#jump').classList.toggle('show', !atBottom(pre)));
   $('#jump').onclick = () => pre.scrollTo({ top: pre.scrollHeight, behavior: 'smooth' });
+  // Command line: sends what you type to the bot's input; arrow keys go through what you sent before
+  const input = $('#cmdInput');
+  const history = cmdHistory.get(b.id) || [];
+  cmdHistory.set(b.id, history);
+  let pos = history.length;
+  $('#cmdForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = input.value;
+    if (!text.trim()) return;
+    if (history[history.length - 1] !== text) history.push(text);
+    pos = history.length;
+    input.value = '';
+    try { await api('POST', `/api/bots/${encodeURIComponent(b.id)}/input`, { text }); pre.scrollTop = pre.scrollHeight; }
+    catch (err) { toast(err.message, 'bad'); input.value = text; }
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    pos = Math.max(0, Math.min(history.length, pos + (e.key === 'ArrowUp' ? -1 : 1)));
+    input.value = history[pos] ?? '';
+  };
 }
+const cmdHistory = new Map(); // id -> commands sent from this page
 
 function updateDetail(b) {
   const d = $('#detail .detail');
@@ -638,6 +669,11 @@ function updateDetail(b) {
   main.innerHTML = act === 'stop' ? `${ico('stop')}Stop` : `${ico('play')}Start`;
   main.disabled = b.status === 'stopping';
   $('.d-restart', d).disabled = !live(b) || b.status === 'stopping';
+  const input = $('#cmdInput');
+  const canType = b.status === 'running' && !b.external;
+  input.disabled = !canType;
+  input.placeholder = canType ? 'Type a command for the bot and press Enter (↑ ↓ for history)'
+    : b.external ? 'Started outside the launcher — restart it here to send commands' : 'Start the bot to send it commands';
 }
 
 const emptyLog = () => `<div class="log-empty">No output yet. Start the bot to see its logs here.</div>`;
