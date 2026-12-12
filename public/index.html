@@ -983,6 +983,8 @@ function connect() {
     es.close();
     setConn('off', 'Launcher closed');
     $('#detail').innerHTML = `<div class="placeholder"><div>${ico('power')}<div>The launcher has been closed.<br>You can close this tab.</div></div></div>`;
+    // If it was a restart, reload the page as soon as the launcher is back
+    const wait = setInterval(() => fetch('/api/bots').then((r) => r.ok && (clearInterval(wait), location.reload())).catch(() => {}), 2000);
   });
   es.onerror = () => setConn('off', 'Disconnected');
   es.onopen = () => setConn('on', 'Connected');

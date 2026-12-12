@@ -31,16 +31,18 @@ function Invoke-Action($path) {
 }
 
 # ---------- Start the server (unless one is already running) ----------
-$server = $null
-if (-not (Test-Server)) {
+function Start-Server {
   $node = (Get-Command node -ErrorAction SilentlyContinue).Source
   if (-not $node) {
     [System.Windows.Forms.MessageBox]::Show("Node.js was not found.`nInstall it from https://nodejs.org and try again.", 'DiscordBot Launcher', 'OK', 'Error') | Out-Null
     exit 1
   }
-  $server = Start-Process -FilePath $node -ArgumentList 'server.js', '--no-open' -WorkingDirectory $root -WindowStyle Hidden -PassThru
+  $proc = Start-Process -FilePath $node -ArgumentList 'server.js', '--no-open' -WorkingDirectory $root -WindowStyle Hidden -PassThru
   for ($i = 0; $i -lt 40 -and -not (Test-Server); $i++) { Start-Sleep -Milliseconds 250 }
+  $proc
 }
+$server = $null
+if (-not (Test-Server)) { $server = Start-Server }
 
 # ---------- Tray icon ----------
 $tray = New-Object System.Windows.Forms.NotifyIcon
@@ -61,6 +63,25 @@ function Quit-Launcher {
   Invoke-Action '/api/shutdown'
   if ($server) { $server.WaitForExit(10000) | Out-Null }
   Exit-Tray
+}
+
+# Restart the launcher (e.g. after an update) and start the bots that were running again
+function Restart-Launcher {
+  $state.restarting = $true
+  try {
+    $tray.Text = 'DiscordBot Launcher - restarting...'
+    $resume = @(Get-Bots | Where-Object { $_.status -eq 'running' -and -not $_.external } | ForEach-Object { $_.id })
+    Invoke-Action '/api/shutdown'
+    if ($script:server) { $script:server.WaitForExit(15000) | Out-Null }
+    for ($i = 0; $i -lt 60 -and (Test-Server); $i++) { Start-Sleep -Milliseconds 250 }
+    $script:server = Start-Server
+    foreach ($id in $resume) { Invoke-Action ('/api/bots/{0}/start' -f [uri]::EscapeDataString($id)) }
+    $msg = if ($resume.Count) { "Restarted. Started $($resume.Count) bot(s) again." } else { 'Restarted.' }
+    $tray.ShowBalloonTip(3000, 'DiscordBot Launcher', $msg, [System.Windows.Forms.ToolTipIcon]::Info)
+  } finally {
+    $state.fails = 0
+    $state.restarting = $false
+  }
 }
 
 # ---------- Menu (rebuilt each time it opens so the bot list is current) ----------
@@ -113,6 +134,7 @@ function Build-Menu {
   }
   $auto.Checked = Test-Path $startupLink
   Add-Separator
+  [void](Add-Item 'Restart launcher' { Restart-Launcher })
   [void](Add-Item 'Quit (stops all bots)' { Quit-Launcher })
 }
 
@@ -122,9 +144,10 @@ $tray.ContextMenuStrip = $menu
 $tray.add_MouseClick({ param($sender, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Open-Dashboard } })
 
 # ---------- Keep the tooltip current, warn about crashes, exit when the launcher stops ----------
-$state = @{ prev = @{}; fails = 0 }
+$state = @{ prev = @{}; fails = 0; restarting = $false }
 $timer.add_Tick({
-  if ($server -and $server.HasExited) { Exit-Tray; return }   # e.g. Quit was pressed in the web page
+  if ($state.restarting) { return }
+  if ($script:server -and $script:server.HasExited) { Exit-Tray; return }   # e.g. Quit was pressed in the web page
   $bots = Get-Bots
   if ($null -eq $bots) {
     $state.fails++

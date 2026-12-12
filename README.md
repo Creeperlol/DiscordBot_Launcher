@@ -34,7 +34,7 @@ Your bots are saved to `bots.json` (git-ignored, so it never gets uploaded). You
 When started with `start-tray.vbs`, the launcher lives in the notification area:
 
 - **Left-click** the icon to open the dashboard
-- **Right-click** for the menu: start/stop each bot, start/stop all, **Start with Windows**, and **Quit**
+- **Right-click** for the menu: start/stop each bot, start/stop all, **Start with Windows**, **Restart launcher** (picks up updates and starts the bots that were running again) and **Quit**
 - The tooltip shows how many bots are online, and a notification pops up if a bot crashes
 
 Quitting (from the tray menu or **⏻** in the page) stops every bot. Launching again while it's running just opens the dashboard.
